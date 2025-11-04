@@ -2,6 +2,10 @@
 
 这是一个基于 Model Context Protocol (MCP) 的小红书自动化工具，提供登录、状态检查和内容发布功能。
 
+<a href="https://glama.ai/mcp/servers/@muhenan/xiaohongshu-mcp-python">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/@muhenan/xiaohongshu-mcp-python/badge" alt="Xiaohongshu Server MCP server" />
+</a>
+
 ## 功能特性
 
 - 登录功能 - 支持扫码登录小红书账号
