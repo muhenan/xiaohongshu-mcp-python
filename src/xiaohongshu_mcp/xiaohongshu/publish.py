@@ -204,7 +204,7 @@ class XiaohongshuPublish:
                         logger.info(f"✅ 检测到编辑界面元素: {indicator}")
                         logger.info("✅ 图片上传完成，编辑界面已就绪")
                         return
-                except:
+                except Exception:
                     continue
 
             # 检查是否还在上传状态（只有file input的情况）
@@ -282,7 +282,7 @@ class XiaohongshuPublish:
                         class_name = await input_elem.get_attribute("class")
                         input_type = await input_elem.get_attribute("type")
                         logger.info(f"Input {i+1}: type={input_type}, placeholder='{placeholder}', class='{class_name}'")
-                    except:
+                    except Exception:
                         pass
 
                 raise Exception("所有标题选择器都未找到")
@@ -323,7 +323,7 @@ class XiaohongshuPublish:
                 if element:
                     logger.debug("使用ql-editor方式找到内容输入框")
                     return element
-            except:
+            except Exception:
                 pass
 
             # 方式2: 查找带placeholder的textbox
@@ -332,7 +332,7 @@ class XiaohongshuPublish:
                 if element:
                     logger.debug("使用placeholder方式找到内容输入框")
                     return element
-            except:
+            except Exception:
                 pass
 
             # 方式3: 通用textarea查找
@@ -341,7 +341,7 @@ class XiaohongshuPublish:
                 if element:
                     logger.debug("使用textarea方式找到内容输入框")
                     return element
-            except:
+            except Exception:
                 pass
 
             logger.error("所有方式都未找到内容输入框")

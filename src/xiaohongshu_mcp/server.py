@@ -1,6 +1,8 @@
 """小红书MCP服务器"""
 
 import asyncio
+import os
+from pathlib import Path
 from typing import List, Optional
 from mcp.server.fastmcp import FastMCP
 from loguru import logger
@@ -8,6 +10,8 @@ from loguru import logger
 from xiaohongshu_mcp.browser.driver import BrowserManager
 from xiaohongshu_mcp.xiaohongshu.login import XiaohongshuLogin
 from xiaohongshu_mcp.xiaohongshu.publish import XiaohongshuPublish
+
+_ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 
 
 # 创建MCP服务器
@@ -52,9 +56,8 @@ async def xiaohongshu_login(
                 return "❌ 小红书登录失败"
 
     except Exception as e:
-        error_msg = f"登录过程中发生错误: {e}"
-        logger.error(error_msg)
-        return f"❌ {error_msg}"
+        logger.error(f"登录过程中发生错误: {e}")
+        return "❌ 登录过程中发生内部错误，请查看日志"
 
 
 @mcp.tool()
@@ -96,9 +99,8 @@ async def xiaohongshu_check_status(
                 return "❌ 小红书未登录，请先执行登录操作"
 
     except Exception as e:
-        error_msg = f"检查登录状态时发生错误: {e}"
-        logger.error(error_msg)
-        return f"❌ {error_msg}"
+        logger.error(f"检查登录状态时发生错误: {e}")
+        return "❌ 检查登录状态时发生内部错误，请查看日志"
 
 
 @mcp.tool()
@@ -136,10 +138,23 @@ async def xiaohongshu_publish(
         if not image_paths:
             return "❌ 必须提供至少一个图片"
 
+        # Validate image paths: must exist, be regular files, have allowed extensions
+        for img in image_paths:
+            p = Path(img).resolve()
+            if not p.is_file():
+                return f"❌ 图片文件不存在或不是文件: {p.name}"
+            if p.suffix.lower() not in _ALLOWED_IMAGE_EXTENSIONS:
+                return f"❌ 不支持的图片格式: {p.suffix}"
+            if not os.access(str(p), os.R_OK):
+                return f"❌ 图片文件不可读: {p.name}"
+
+        # Use resolved paths from here on
+        image_paths = [str(Path(img).resolve()) for img in image_paths]
+
         logger.info("开始发布小红书内容...")
         logger.info(f"标题: {title}")
         logger.info(f"内容: {content[:50]}..." if len(content) > 50 else f"内容: {content}")
-        logger.info(f"图片: {image_paths}")
+        logger.info(f"图片数量: {len(image_paths)}")
 
         # 创建浏览器管理器
         browser_manager = BrowserManager(
@@ -173,9 +188,8 @@ async def xiaohongshu_publish(
                 return "❌ 小红书内容发布失败"
 
     except Exception as e:
-        error_msg = f"发布过程中发生错误: {e}"
-        logger.error(error_msg)
-        return f"❌ {error_msg}"
+        logger.error(f"发布过程中发生错误: {e}")
+        return "❌ 发布过程中发生内部错误，请查看日志"
 
 
 def main():
