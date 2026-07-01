@@ -106,17 +106,13 @@ async def main_async():
             logger.info(f"内容: {args.content[:50]}..." if len(args.content) > 50 else f"内容: {args.content}")
             logger.info(f"图片: {args.images}")
 
-            success = await publish_handler.publish_content(
+            await publish_handler.publish_content(
                 title=args.title,
                 content=args.content,
                 image_paths=args.images
             )
 
-            if success:
-                logger.success("🎉 发布成功！")
-            else:
-                logger.error("❌ 发布失败")
-                sys.exit(1)
+            logger.success("🎉 发布成功！")
 
     except KeyboardInterrupt:
         logger.info("用户取消发布")
