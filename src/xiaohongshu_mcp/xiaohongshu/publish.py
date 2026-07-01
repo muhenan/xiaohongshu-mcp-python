@@ -1,11 +1,12 @@
 """小红书发布模块"""
 
 import asyncio
-import os
-from pathlib import Path
 from typing import List
+
 from loguru import logger
 from playwright.async_api import Page, TimeoutError as PlaywrightTimeoutError
+
+from xiaohongshu_mcp.validators import validate_image_paths
 
 
 class XiaohongshuPublish:
@@ -55,19 +56,10 @@ class XiaohongshuPublish:
 
     def _validate_images(self, image_paths: List[str]) -> bool:
         """验证图片文件"""
-        if not image_paths:
-            logger.error("图片列表不能为空")
+        error = validate_image_paths(image_paths)
+        if error:
+            logger.error(error)
             return False
-
-        for path in image_paths:
-            if not Path(path).exists():
-                logger.error(f"图片文件不存在: {path}")
-                return False
-
-            if not Path(path).is_file():
-                logger.error(f"路径不是文件: {path}")
-                return False
-
         logger.info(f"验证通过，共 {len(image_paths)} 个图片文件")
         return True
 
