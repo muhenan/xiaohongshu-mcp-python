@@ -1,17 +1,20 @@
 """小红书MCP服务器"""
 
-import asyncio
 from typing import List, Optional
-from mcp.server.fastmcp import FastMCP
-from loguru import logger
 
-from xiaohongshu_mcp.browser.driver import BrowserManager
+from loguru import logger
+from mcp.server.fastmcp import FastMCP
+
+from xiaohongshu_mcp.cli_utils import run_with_browser
+from xiaohongshu_mcp.logging_config import configure_server_logger
+from xiaohongshu_mcp.validators import validate_publish_params
 from xiaohongshu_mcp.xiaohongshu.login import XiaohongshuLogin
 from xiaohongshu_mcp.xiaohongshu.publish import XiaohongshuPublish
 
 
 # 创建MCP服务器
 mcp = FastMCP("xiaohongshu-mcp")
+
 
 @mcp.tool()
 async def xiaohongshu_login(
@@ -31,25 +34,20 @@ async def xiaohongshu_login(
     try:
         logger.info("开始小红书登录流程...")
 
-        # 创建浏览器管理器
-        browser_manager = BrowserManager(
-            headless=headless,
-            chrome_path=chrome_path
-        )
+        result = {}
 
-        async with browser_manager.get_page() as page:
-            # 创建登录处理器
+        async def _callback(page, browser_manager):
             login_handler = XiaohongshuLogin(page)
+            result["success"] = await login_handler.login()
 
-            # 执行登录
-            success = await login_handler.login()
+        await run_with_browser(headless=headless, chrome_path=chrome_path, callback=_callback)
 
-            if success:
-                logger.success("🎉 登录成功！")
-                return "✅ 小红书登录成功"
-            else:
-                logger.error("❌ 登录失败")
-                return "❌ 小红书登录失败"
+        if result.get("success"):
+            logger.success("🎉 登录成功！")
+            return "✅ 小红书登录成功"
+        else:
+            logger.error("❌ 登录失败")
+            return "❌ 小红书登录失败"
 
     except Exception as e:
         error_msg = f"登录过程中发生错误: {e}"
@@ -75,25 +73,20 @@ async def xiaohongshu_check_status(
     try:
         logger.info("检查小红书登录状态...")
 
-        # 创建浏览器管理器
-        browser_manager = BrowserManager(
-            headless=headless,
-            chrome_path=chrome_path
-        )
+        result = {}
 
-        async with browser_manager.get_page() as page:
-            # 创建登录处理器
+        async def _callback(page, browser_manager):
             login_handler = XiaohongshuLogin(page)
+            result["logged_in"] = await login_handler.check_login_status()
 
-            # 检查登录状态
-            is_logged_in = await login_handler.check_login_status()
+        await run_with_browser(headless=headless, chrome_path=chrome_path, callback=_callback)
 
-            if is_logged_in:
-                logger.success("✅ 已登录")
-                return "✅ 小红书已登录"
-            else:
-                logger.info("❌ 未登录")
-                return "❌ 小红书未登录，请先执行登录操作"
+        if result.get("logged_in"):
+            logger.success("✅ 已登录")
+            return "✅ 小红书已登录"
+        else:
+            logger.info("❌ 未登录")
+            return "❌ 小红书未登录，请先执行登录操作"
 
     except Exception as e:
         error_msg = f"检查登录状态时发生错误: {e}"
@@ -123,54 +116,44 @@ async def xiaohongshu_publish(
         发布结果消息
     """
     try:
-        # 参数验证
-        if not title.strip():
-            return "❌ 标题不能为空"
-
-        if len(title) > 40:
-            return "❌ 标题长度不能超过40个字符"
-
-        if not content.strip():
-            return "❌ 正文内容不能为空"
-
-        if not image_paths:
-            return "❌ 必须提供至少一个图片"
+        # 参数验证 (skip existence check – server may not have local files yet)
+        error = validate_publish_params(title, content, image_paths, check_existence=False)
+        if error:
+            return f"❌ {error}"
 
         logger.info("开始发布小红书内容...")
         logger.info(f"标题: {title}")
         logger.info(f"内容: {content[:50]}..." if len(content) > 50 else f"内容: {content}")
         logger.info(f"图片: {image_paths}")
 
-        # 创建浏览器管理器
-        browser_manager = BrowserManager(
-            headless=headless,
-            chrome_path=chrome_path
-        )
+        result = {}
 
-        async with browser_manager.get_page() as page:
+        async def _callback(page, browser_manager):
             # 检查登录状态
             login_handler = XiaohongshuLogin(page)
             is_logged_in = await login_handler.check_login_status()
 
             if not is_logged_in:
-                return "❌ 未登录，请先执行登录操作"
+                result["error"] = "未登录，请先执行登录操作"
+                return
 
-            # 创建发布处理器
             publish_handler = XiaohongshuPublish(page)
-
-            # 执行发布
-            success = await publish_handler.publish_content(
+            result["success"] = await publish_handler.publish_content(
                 title=title,
                 content=content,
-                image_paths=image_paths
+                image_paths=image_paths,
             )
 
-            if success:
-                logger.success("🎉 发布成功！")
-                return "🎉 小红书内容发布成功！"
-            else:
-                logger.error("❌ 发布失败")
-                return "❌ 小红书内容发布失败"
+        await run_with_browser(headless=headless, chrome_path=chrome_path, callback=_callback)
+
+        if result.get("error"):
+            return f"❌ {result['error']}"
+        if result.get("success"):
+            logger.success("🎉 发布成功！")
+            return "🎉 小红书内容发布成功！"
+        else:
+            logger.error("❌ 发布失败")
+            return "❌ 小红书内容发布失败"
 
     except Exception as e:
         error_msg = f"发布过程中发生错误: {e}"
@@ -180,24 +163,7 @@ async def xiaohongshu_publish(
 
 def main():
     """启动MCP服务器的主函数"""
-    import sys
-
-    # 配置日志 - 同时输出到控制台和文件
-    logger.configure(
-        handlers=[
-            {
-                "sink": sys.stderr,
-                "format": "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{message}</cyan>",
-                "level": "INFO"
-            },
-            {
-                "sink": "logs/mcp_server.log",
-                "format": "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
-                "level": "INFO",
-                "rotation": "10 MB"
-            }
-        ]
-    )
+    configure_server_logger()
 
     logger.info("🚀 启动小红书MCP服务器...")
     logger.info("📋 可用工具:")
