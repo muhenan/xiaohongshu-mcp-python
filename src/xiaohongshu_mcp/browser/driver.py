@@ -1,6 +1,8 @@
 """浏览器驱动模块"""
 
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional, AsyncGenerator
 from playwright.async_api import async_playwright, Browser, Page, BrowserContext
 from loguru import logger
@@ -8,12 +10,27 @@ from loguru import logger
 from .cookies import CookieManager
 
 
+def _validate_chrome_path(chrome_path: Optional[str]) -> Optional[str]:
+    """Validate that chrome_path points to a real Chrome/Chromium binary."""
+    if chrome_path is None:
+        return None
+
+    resolved = str(Path(chrome_path).resolve())
+
+    if not os.path.isfile(resolved):
+        raise ValueError(f"Chrome path does not exist: {resolved}")
+    if not os.access(resolved, os.X_OK):
+        raise ValueError(f"Chrome path is not executable: {resolved}")
+
+    return resolved
+
+
 class BrowserManager:
     """浏览器管理器"""
 
     def __init__(self, headless: bool = False, chrome_path: Optional[str] = None):
         self.headless = headless
-        self.chrome_path = chrome_path
+        self.chrome_path = _validate_chrome_path(chrome_path)
         self.cookie_manager = CookieManager()
 
     @asynccontextmanager

@@ -2,9 +2,13 @@
 
 import json
 import os
+import stat
 from pathlib import Path
 from typing import List, Dict, Any
 from loguru import logger
+
+# Cookie storage directory lives under the user's home directory
+_COOKIE_DIR = Path.home() / ".xiaohongshu_mcp"
 
 
 class CookieManager:
@@ -12,18 +16,27 @@ class CookieManager:
 
     def __init__(self, cookie_file: str = None):
         if cookie_file is None:
-            # 默认存储在临时目录
-            self.cookie_file = Path.home() / ".xiaohongshu_mcp" / "cookies.json"
+            self.cookie_file = _COOKIE_DIR / "cookies.json"
         else:
-            self.cookie_file = Path(cookie_file)
+            resolved = Path(cookie_file).resolve()
+            # Reject paths that escape the cookie storage directory
+            if not str(resolved).startswith(str(_COOKIE_DIR.resolve())):
+                raise ValueError("cookie_file must be inside the default cookie directory")
+            self.cookie_file = resolved
 
-        # 确保目录存在
+        # Ensure directory exists with owner-only permissions
         self.cookie_file.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.cookie_file.parent, stat.S_IRWXU)
 
     def save_cookies(self, cookies: List[Dict[str, Any]]) -> None:
         """保存cookies到文件"""
         try:
-            with open(self.cookie_file, 'w', encoding='utf-8') as f:
+            fd = os.open(
+                str(self.cookie_file),
+                os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                stat.S_IRUSR | stat.S_IWUSR,  # 0o600
+            )
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 json.dump(cookies, f, indent=2, ensure_ascii=False)
             logger.info(f"Cookies已保存到: {self.cookie_file}")
         except Exception as e:
