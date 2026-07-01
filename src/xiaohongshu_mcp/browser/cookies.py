@@ -31,26 +31,31 @@ class CookieManager:
             raise
 
     def load_cookies(self) -> List[Dict[str, Any]]:
-        """从文件加载cookies"""
-        try:
-            if not self.cookie_file.exists():
-                logger.warning(f"Cookie文件不存在: {self.cookie_file}")
-                return []
+        """从文件加载cookies
 
-            with open(self.cookie_file, 'r', encoding='utf-8') as f:
-                cookies = json.load(f)
+        Returns:
+            cookies列表，文件不存在时返回空列表
 
-            logger.info(f"成功加载 {len(cookies)} 个cookies")
-            return cookies
-        except Exception as e:
-            logger.error(f"加载cookies失败: {e}")
+        Raises:
+            json.JSONDecodeError: cookie文件格式损坏
+            OSError: 读取文件时发生IO错误
+        """
+        if not self.cookie_file.exists():
+            logger.info(f"Cookie文件不存在: {self.cookie_file}")
             return []
 
+        with open(self.cookie_file, 'r', encoding='utf-8') as f:
+            cookies = json.load(f)
+
+        logger.info(f"成功加载 {len(cookies)} 个cookies")
+        return cookies
+
     def clear_cookies(self) -> None:
-        """清除保存的cookies"""
-        try:
-            if self.cookie_file.exists():
-                self.cookie_file.unlink()
-                logger.info("Cookies已清除")
-        except Exception as e:
-            logger.error(f"清除cookies失败: {e}")
+        """清除保存的cookies
+
+        Raises:
+            OSError: 删除文件时发生IO错误
+        """
+        if self.cookie_file.exists():
+            self.cookie_file.unlink()
+            logger.info("Cookies已清除")

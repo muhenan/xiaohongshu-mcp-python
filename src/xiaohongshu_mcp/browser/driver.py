@@ -44,11 +44,14 @@ class BrowserManager:
                               "Chrome/120.0.0.0 Safari/537.36"
                 )
 
-                # 加载cookies
-                cookies = self.cookie_manager.load_cookies()
-                if cookies:
-                    await context.add_cookies(cookies)
-                    logger.info(f"已加载 {len(cookies)} 个cookies")
+                # 加载cookies（损坏的cookie文件不应阻止浏览器启动）
+                try:
+                    cookies = self.cookie_manager.load_cookies()
+                    if cookies:
+                        await context.add_cookies(cookies)
+                        logger.info(f"已加载 {len(cookies)} 个cookies")
+                except Exception as e:
+                    logger.warning(f"加载cookies失败，将以未登录状态继续: {e}")
 
                 # 创建页面
                 page = await context.new_page()

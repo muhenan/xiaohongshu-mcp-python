@@ -1,7 +1,6 @@
 """小红书发布模块"""
 
 import asyncio
-import os
 from pathlib import Path
 from typing import List
 from loguru import logger
@@ -25,51 +24,49 @@ class XiaohongshuPublish:
             image_paths: 图片路径列表
 
         Returns:
-            bool: 发布成功返回True，失败返回False
+            bool: 发布成功返回True
+
+        Raises:
+            ValueError: 图片路径验证失败
+            Exception: 导航、上传、填写或提交过程中出错
         """
-        try:
-            logger.info("开始发布内容...")
+        logger.info("开始发布内容...")
 
-            # 验证图片文件
-            if not self._validate_images(image_paths):
-                return False
+        # 验证图片文件
+        self._validate_images(image_paths)
 
-            # 导航到发布页面
-            await self._navigate_to_publish_page()
+        # 导航到发布页面
+        await self._navigate_to_publish_page()
 
-            # 上传图片
-            await self._upload_images(image_paths)
+        # 上传图片
+        await self._upload_images(image_paths)
 
-            # 填写标题和内容
-            await self._fill_content(title, content)
+        # 填写标题和内容
+        await self._fill_content(title, content)
 
-            # 提交发布
-            await self._submit_publish()
+        # 提交发布
+        await self._submit_publish()
 
-            logger.success("🎉 内容发布成功！")
-            return True
+        logger.success("🎉 内容发布成功！")
+        return True
 
-        except Exception as e:
-            logger.error(f"发布内容时出错: {e}")
-            return False
+    def _validate_images(self, image_paths: List[str]) -> None:
+        """验证图片文件
 
-    def _validate_images(self, image_paths: List[str]) -> bool:
-        """验证图片文件"""
+        Raises:
+            ValueError: 图片列表为空或包含无效路径
+        """
         if not image_paths:
-            logger.error("图片列表不能为空")
-            return False
+            raise ValueError("图片列表不能为空")
 
         for path in image_paths:
             if not Path(path).exists():
-                logger.error(f"图片文件不存在: {path}")
-                return False
+                raise ValueError(f"图片文件不存在: {path}")
 
             if not Path(path).is_file():
-                logger.error(f"路径不是文件: {path}")
-                return False
+                raise ValueError(f"路径不是文件: {path}")
 
         logger.info(f"验证通过，共 {len(image_paths)} 个图片文件")
-        return True
 
     async def _navigate_to_publish_page(self) -> None:
         """导航到发布页面"""
@@ -204,7 +201,8 @@ class XiaohongshuPublish:
                         logger.info(f"✅ 检测到编辑界面元素: {indicator}")
                         logger.info("✅ 图片上传完成，编辑界面已就绪")
                         return
-                except:
+                except Exception as e:
+                    logger.debug(f"检查编辑界面元素 {indicator} 时出错: {e}")
                     continue
 
             # 检查是否还在上传状态（只有file input的情况）
@@ -282,8 +280,8 @@ class XiaohongshuPublish:
                         class_name = await input_elem.get_attribute("class")
                         input_type = await input_elem.get_attribute("type")
                         logger.info(f"Input {i+1}: type={input_type}, placeholder='{placeholder}', class='{class_name}'")
-                    except:
-                        pass
+                    except Exception as e:
+                        logger.debug(f"获取input属性失败: {e}")
 
                 raise Exception("所有标题选择器都未找到")
 
@@ -299,57 +297,54 @@ class XiaohongshuPublish:
 
     async def _fill_description(self, content: str) -> None:
         """填写正文描述"""
-        try:
-            # 尝试多种方式查找内容输入框
-            content_element = await self._find_content_element()
+        # _find_content_element raises if not found
+        content_element = await self._find_content_element()
 
-            if content_element:
-                # 填写正文内容
-                await content_element.fill(content)
-                logger.info("✅ 正文内容填写完成")
-                await asyncio.sleep(1)
-            else:
-                raise Exception("未找到内容输入框")
-
-        except Exception as e:
-            raise Exception(f"填写正文失败: {e}")
+        await content_element.fill(content)
+        logger.info("✅ 正文内容填写完成")
+        await asyncio.sleep(1)
 
     async def _find_content_element(self):
-        """查找内容输入框，尝试多种方式"""
+        """查找内容输入框，尝试多种方式
+
+        Returns:
+            找到的内容输入框元素
+
+        Raises:
+            Exception: 所有查找方式都失败时抛出异常
+        """
+        # 方式1: 查找ql-editor
         try:
-            # 方式1: 查找ql-editor
-            try:
-                element = await self.page.wait_for_selector("div.ql-editor", timeout=3000)
-                if element:
-                    logger.debug("使用ql-editor方式找到内容输入框")
-                    return element
-            except:
-                pass
-
-            # 方式2: 查找带placeholder的textbox
-            try:
-                element = await self._find_textbox_by_placeholder()
-                if element:
-                    logger.debug("使用placeholder方式找到内容输入框")
-                    return element
-            except:
-                pass
-
-            # 方式3: 通用textarea查找
-            try:
-                element = await self.page.wait_for_selector("textarea", timeout=3000)
-                if element:
-                    logger.debug("使用textarea方式找到内容输入框")
-                    return element
-            except:
-                pass
-
-            logger.error("所有方式都未找到内容输入框")
-            return None
-
+            element = await self.page.wait_for_selector("div.ql-editor", timeout=3000)
+            if element:
+                logger.debug("使用ql-editor方式找到内容输入框")
+                return element
+        except PlaywrightTimeoutError:
+            logger.debug("ql-editor选择器超时")
         except Exception as e:
-            logger.error(f"查找内容输入框时出错: {e}")
-            return None
+            logger.debug(f"ql-editor查找失败: {e}")
+
+        # 方式2: 查找带placeholder的textbox
+        try:
+            element = await self._find_textbox_by_placeholder()
+            if element:
+                logger.debug("使用placeholder方式找到内容输入框")
+                return element
+        except Exception as e:
+            logger.debug(f"placeholder方式查找失败: {e}")
+
+        # 方式3: 通用textarea查找
+        try:
+            element = await self.page.wait_for_selector("textarea", timeout=3000)
+            if element:
+                logger.debug("使用textarea方式找到内容输入框")
+                return element
+        except PlaywrightTimeoutError:
+            logger.debug("textarea选择器超时")
+        except Exception as e:
+            logger.debug(f"textarea查找失败: {e}")
+
+        raise Exception("所有方式都未找到内容输入框")
 
     async def _find_textbox_by_placeholder(self):
         """通过placeholder查找textbox"""
@@ -375,7 +370,8 @@ class XiaohongshuPublish:
 
             return None
 
-        except Exception:
+        except Exception as e:
+            logger.debug(f"通过placeholder查找textbox失败: {e}")
             return None
 
     async def _submit_publish(self) -> None:

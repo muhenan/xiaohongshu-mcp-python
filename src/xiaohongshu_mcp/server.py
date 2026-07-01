@@ -158,19 +158,15 @@ async def xiaohongshu_publish(
             # 创建发布处理器
             publish_handler = XiaohongshuPublish(page)
 
-            # 执行发布
-            success = await publish_handler.publish_content(
+            # 执行发布（失败时会抛出异常，由外层except捕获）
+            await publish_handler.publish_content(
                 title=title,
                 content=content,
                 image_paths=image_paths
             )
 
-            if success:
-                logger.success("🎉 发布成功！")
-                return "🎉 小红书内容发布成功！"
-            else:
-                logger.error("❌ 发布失败")
-                return "❌ 小红书内容发布失败"
+            logger.success("🎉 发布成功！")
+            return "🎉 小红书内容发布成功！"
 
     except Exception as e:
         error_msg = f"发布过程中发生错误: {e}"

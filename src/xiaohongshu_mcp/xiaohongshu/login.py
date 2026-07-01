@@ -20,25 +20,23 @@ class XiaohongshuLogin:
 
         Returns:
             bool: True表示已登录，False表示未登录
+
+        Raises:
+            Exception: 导航或页面加载失败时抛出异常
         """
-        try:
-            logger.info("正在检查登录状态...")
+        logger.info("正在检查登录状态...")
 
-            # 导航到小红书探索页，使用更短的超时时间
-            await self.page.goto(self.base_url, timeout=15000)
+        # 导航到小红书探索页，使用更短的超时时间
+        await self.page.goto(self.base_url, timeout=15000)
 
-            # 只等待domcontentloaded，不等待networkidle
-            await self.page.wait_for_load_state("domcontentloaded")
+        # 只等待domcontentloaded，不等待networkidle
+        await self.page.wait_for_load_state("domcontentloaded")
 
-            # 等待页面基本元素加载
-            await asyncio.sleep(2)
+        # 等待页面基本元素加载
+        await asyncio.sleep(2)
 
-            # 尝试多种方式检查登录状态
-            return await self._check_login_with_multiple_methods()
-
-        except Exception as e:
-            logger.error(f"检查登录状态时出错: {e}")
-            return False
+        # 尝试多种方式检查登录状态
+        return await self._check_login_with_multiple_methods()
 
     async def _check_login_with_multiple_methods(self) -> bool:
         """使用多种方法检查登录状态"""
@@ -67,7 +65,8 @@ class XiaohongshuLogin:
                 if element:
                     logger.info(f"✅ 通过用户指示器 {indicator} 检测到已登录状态")
                     return True
-            except Exception:
+            except Exception as e:
+                logger.debug(f"用户指示器 {indicator} 检查失败: {e}")
                 continue
 
         # 方法3: 检查页面内容是否包含登录相关文本
@@ -80,13 +79,10 @@ class XiaohongshuLogin:
             logger.debug(f"页面内容检查失败: {e}")
 
         # 方法4: 检查URL是否重定向到登录页
-        try:
-            current_url = self.page.url
-            if "login" in current_url.lower() or "signin" in current_url.lower():
-                logger.info("❌ 页面重定向到登录页，确认未登录")
-                return False
-        except Exception:
-            pass
+        current_url = self.page.url
+        if "login" in current_url.lower() or "signin" in current_url.lower():
+            logger.info("❌ 页面重定向到登录页，确认未登录")
+            return False
 
         logger.info("❌ 所有方法都未检测到登录状态")
         return False
@@ -96,41 +92,39 @@ class XiaohongshuLogin:
         执行登录流程
 
         Returns:
-            bool: 登录成功返回True，失败返回False
+            bool: 登录成功返回True，超时返回False
+
+        Raises:
+            Exception: 导航或页面加载失败时抛出异常
         """
+        logger.info("开始登录流程...")
+
+        # 导航到小红书探索页，这会触发登录弹窗
+        await self.page.goto(self.base_url)
+        await self.page.wait_for_load_state("networkidle")
+
+        # 等待2秒让页面完全加载
+        await asyncio.sleep(2)
+
+        # 检查是否已经登录
+        if await self.check_login_status():
+            logger.info("已经处于登录状态，无需重新登录")
+            return True
+
+        logger.info("等待用户扫码登录...")
+        logger.info("请在浏览器中扫描二维码完成登录")
+
+        # 等待登录成功的元素出现，最多等待5分钟
         try:
-            logger.info("开始登录流程...")
+            await self.page.wait_for_selector(
+                self.login_indicator,
+                timeout=300000  # 5分钟超时
+            )
+            logger.success("🎉 检测到登录成功！正在保存登录状态...")
+            return True
 
-            # 导航到小红书探索页，这会触发登录弹窗
-            await self.page.goto(self.base_url)
-            await self.page.wait_for_load_state("networkidle")
-
-            # 等待2秒让页面完全加载
-            await asyncio.sleep(2)
-
-            # 检查是否已经登录
-            if await self.check_login_status():
-                logger.info("已经处于登录状态，无需重新登录")
-                return True
-
-            logger.info("等待用户扫码登录...")
-            logger.info("请在浏览器中扫描二维码完成登录")
-
-            # 等待登录成功的元素出现，最多等待5分钟
-            try:
-                await self.page.wait_for_selector(
-                    self.login_indicator,
-                    timeout=300000  # 5分钟超时
-                )
-                logger.success("🎉 检测到登录成功！正在保存登录状态...")
-                return True
-
-            except PlaywrightTimeoutError:
-                logger.error("❌ 登录超时，请检查是否完成扫码")
-                return False
-
-        except Exception as e:
-            logger.error(f"登录过程中出错: {e}")
+        except PlaywrightTimeoutError:
+            logger.error("❌ 登录超时，请检查是否完成扫码")
             return False
 
     async def logout(self) -> bool:
@@ -140,11 +134,7 @@ class XiaohongshuLogin:
         Returns:
             bool: 登出成功返回True，失败返回False
         """
-        try:
-            logger.info("开始登出流程...")
-            # 这里可以实现具体的登出逻辑
-            # 目前简单返回True
-            return True
-        except Exception as e:
-            logger.error(f"登出时出错: {e}")
-            return False
+        logger.info("开始登出流程...")
+        # 这里可以实现具体的登出逻辑
+        # 目前简单返回True
+        return True
